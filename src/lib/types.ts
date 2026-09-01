@@ -239,14 +239,30 @@ export interface TrendsResult {
 
 // ───────────────────────── Audit / CTR / Miniatures (§5) ─────────────────────────
 
-export interface CtrReport {
-  demo?: boolean;
-  status: "ok" | "no-credentials" | "error";
-  message?: string;
+/** Bloc de métriques d'UN format (Shorts ou vidéos longues). */
+export interface CtrFormatBlock {
   ctr: LabeledMetric;
   retention: LabeledMetric;
   watchTimeMin?: LabeledMetric;
   views28?: LabeledMetric;
+}
+
+export interface CtrReport {
+  demo?: boolean;
+  status: "ok" | "no-credentials" | "error";
+  message?: string;
+  /** Global, tous formats confondus (repère de tendance). */
+  ctr: LabeledMetric;
+  retention: LabeledMetric;
+  watchTimeMin?: LabeledMetric;
+  views28?: LabeledMetric;
+  /** Ventilation par format — principe non négociable « toujours séparer ».
+   *  CTR : Reporting API par video_id + durées réelles. Rétention/vues :
+   *  dimension `creatorContentType` de l'API Analytics. */
+  shorts?: CtrFormatBlock;
+  longs?: CtrFormatBlock;
+  /** Part d'impressions non attribuable à un format (vidéos hors échantillon). */
+  unattributedNote?: string;
 }
 
 export interface AuditResult {

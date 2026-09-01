@@ -7,10 +7,14 @@
 
 import { withCache } from "./cache";
 import {
-  parseReachCsv,
+  parseReachCsvByVideo,
   pickReportsForWindow,
-  combineCtr,
+  splitCtrByFormat,
   type ReportMeta,
+  type ReachAgg,
+  type ReachByVideo,
+  type FormatResolver,
+  type CtrByFormat,
 } from "./reportingCore";
 
 const REPORTING_BASE = "https://youtubereporting.googleapis.com/v1";
@@ -20,7 +24,21 @@ const CACHE_TTL_MS = 30 * 60_000; // 30 min : les données Reporting changent 1�
 const HTTP_TIMEOUT_MS = 12_000;
 
 export type CtrOutcome =
-  | { status: "real"; ctr: number; impressions: number; days: number }
+  | {
+      status: "real";
+      ctr: number;
+      impressions: number;
+      days: number;
+      /** Ventilation Shorts / vidéos longues (principe non négociable). */
+      byFormat: CtrByFormat;
+    }
+  | { status: "pending"; note: string }
+  | { status: "unavailable"; note: string };
+
+/** Données BRUTES par vidéo — c'est ce qui est mis en cache (sérialisable, et
+ *  indépendant du classement par format, qui peut évoluer entre deux appels). */
+type RawOutcome =
+  | { status: "real"; entries: [string, ReachAgg][]; days: number }
   | { status: "pending"; note: string }
   | { status: "unavailable"; note: string };
 
@@ -99,7 +117,7 @@ async function listReports(at: string, jobId: string): Promise<ReportApi[]> {
   return out;
 }
 
-async function computeCtr(at: string): Promise<CtrOutcome> {
+async function computeRaw(at: string): Promise<RawOutcome> {
   const { jobId, error } = await findOrCreateJob(at);
   if (error) return { status: "unavailable", note: error };
   if (!jobId) return { status: "unavailable", note: "Job Reporting indisponible." };
@@ -113,42 +131,73 @@ async function computeCtr(at: string): Promise<CtrOutcome> {
   }
 
   const picked = pickReportsForWindow(reports, WINDOW_DAYS);
-  const parts = await Promise.all(
+  const perDay = await Promise.all(
     picked.map(async (r) => {
       try {
         const res = await authFetch(r.downloadUrl, at);
-        if (!res.ok) return { impressions: 0, clicks: 0 };
-        return parseReachCsv(await res.text());
+        if (!res.ok) return new Map() as ReachByVideo;
+        return parseReachCsvByVideo(await res.text());
       } catch {
-        return { impressions: 0, clicks: 0 };
+        return new Map() as ReachByVideo;
       }
     }),
   );
 
-  const agg = combineCtr(parts);
-  if (agg.ctr == null || agg.impressions <= 0) {
+  // Fusion des jours, vidéo par vidéo (impressions et clics sont additifs).
+  const merged: ReachByVideo = new Map();
+  let totalImpressions = 0;
+  for (const day of perDay) {
+    for (const [id, agg] of day) {
+      const prev = merged.get(id) ?? { impressions: 0, clicks: 0 };
+      prev.impressions += agg.impressions;
+      prev.clicks += agg.clicks;
+      merged.set(id, prev);
+      totalImpressions += agg.impressions;
+    }
+  }
+
+  if (totalImpressions <= 0) {
     return {
       status: "pending",
       note: "Rapports CTR présents mais encore sans impressions exploitables (données du jour non finalisées par Google). Reviens un peu plus tard.",
     };
   }
-  return {
-    status: "real",
-    ctr: agg.ctr,
-    impressions: agg.impressions,
-    days: picked.length,
-  };
+  return { status: "real", entries: [...merged.entries()], days: picked.length };
 }
 
-/** CTR réel, caché 30 min par chaîne. Ne lève jamais. */
+/**
+ * CTR réel ventilé par format. Les données BRUTES par vidéo sont cachées 30 min
+ * par chaîne ; le classement Shorts/longues est appliqué APRÈS le cache, pour
+ * qu'un changement de l'échantillon de vidéos connu soit pris en compte
+ * immédiatement (et parce qu'une fonction n'est pas sérialisable). Ne lève jamais.
+ */
 export async function getRealCtr(
   accessToken: string,
   channelId: string,
+  formatOf: FormatResolver,
 ): Promise<CtrOutcome> {
   try {
-    return await withCache<CtrOutcome>(`ctr-reach:${channelId}`, CACHE_TTL_MS, () =>
-      computeCtr(accessToken),
+    const raw = await withCache<RawOutcome>(
+      `ctr-reach-raw:${channelId}`,
+      CACHE_TTL_MS,
+      () => computeRaw(accessToken),
     );
+    if (raw.status !== "real") return raw;
+
+    const byFormat = splitCtrByFormat(new Map(raw.entries), formatOf);
+    if (byFormat.all.ctr == null || byFormat.all.impressions <= 0) {
+      return {
+        status: "pending",
+        note: "Rapports CTR présents mais encore sans impressions exploitables. Reviens un peu plus tard.",
+      };
+    }
+    return {
+      status: "real",
+      ctr: byFormat.all.ctr,
+      impressions: byFormat.all.impressions,
+      days: raw.days,
+      byFormat,
+    };
   } catch (e) {
     return {
       status: "unavailable",

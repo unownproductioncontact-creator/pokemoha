@@ -37,31 +37,60 @@ export function splitCsvLine(line: string): string[] {
   return out;
 }
 
+/** Agrégat impressions/clics d'une vidéo. */
+export interface ReachAgg {
+  impressions: number;
+  clicks: number;
+}
+/** Agrégats indexés par `video_id` du rapport. */
+export type ReachByVideo = Map<string, ReachAgg>;
+
+/** Clé de repli quand la ligne n'a pas de `video_id` exploitable. */
+export const UNKNOWN_VIDEO = "__unknown__";
+
 /**
- * Parse un CSV de rapport `channel_reach_basic_a1` et agrège impressions/clics.
- * Robuste à l'ordre/au nombre de colonnes : les métriques sont trouvées par NOM.
- * `clicks` est reconstruit ligne à ligne (imp·ctr) → permet une pondération
- * exacte lors de la combinaison de plusieurs jours.
+ * Parse un CSV `channel_reach_basic_a1` en agrégeant PAR VIDÉO (dimension
+ * `video_id`). La Reporting API n'expose AUCUNE dimension de format : c'est en
+ * repassant par l'identifiant de vidéo qu'on peut ensuite ventiler le CTR entre
+ * Shorts et vidéos longues (principe non négociable « toujours séparer »).
+ * Robuste à l'ordre/au nombre de colonnes : les champs sont trouvés par NOM.
+ * `clicks` est reconstruit ligne à ligne (imp·ctr) → pondération exacte lors de
+ * la combinaison de plusieurs jours.
  */
-export function parseReachCsv(csv: string): { impressions: number; clicks: number } {
+export function parseReachCsvByVideo(csv: string): ReachByVideo {
+  const out: ReachByVideo = new Map();
   const lines = csv.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length < 2) return { impressions: 0, clicks: 0 };
+  if (lines.length < 2) return out;
 
   const header = splitCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
   const impIdx = header.indexOf("video_thumbnail_impressions");
   const ctrIdx = header.indexOf("video_thumbnail_impressions_ctr");
-  if (impIdx < 0 || ctrIdx < 0) return { impressions: 0, clicks: 0 };
+  const vidIdx = header.indexOf("video_id");
+  if (impIdx < 0 || ctrIdx < 0) return out;
 
-  let impressions = 0;
-  let clicks = 0;
   for (let i = 1; i < lines.length; i++) {
     const cols = splitCsvLine(lines[i]);
     if (cols.length <= Math.max(impIdx, ctrIdx)) continue;
     const imp = Number(cols[impIdx]);
     const ctr = Number(cols[ctrIdx]);
     if (!Number.isFinite(imp) || imp <= 0) continue;
-    impressions += imp;
-    if (Number.isFinite(ctr) && ctr > 0) clicks += imp * ctr;
+    const id = vidIdx >= 0 ? (cols[vidIdx] ?? "").trim() : "";
+    const key = id || UNKNOWN_VIDEO;
+    const prev = out.get(key) ?? { impressions: 0, clicks: 0 };
+    prev.impressions += imp;
+    if (Number.isFinite(ctr) && ctr > 0) prev.clicks += imp * ctr;
+    out.set(key, prev);
+  }
+  return out;
+}
+
+/** Total tous formats confondus (compatibilité + carte globale). */
+export function parseReachCsv(csv: string): ReachAgg {
+  let impressions = 0;
+  let clicks = 0;
+  for (const v of parseReachCsvByVideo(csv).values()) {
+    impressions += v.impressions;
+    clicks += v.clicks;
   }
   return { impressions, clicks };
 }
@@ -103,4 +132,48 @@ export function combineCtr(
   let ctr = clicks / impressions;
   if (ctr > 1) ctr /= 100; // garde-fou : source en % plutôt qu'en fraction
   return { impressions, clicks, ctr };
+}
+
+// ───────────────────────── Ventilation Shorts / Longues ─────────────────────────
+
+/** Résout le format d'une vidéo. `undefined` = format inconnu (hors échantillon). */
+export type FormatResolver = (videoId: string) => "short" | "long" | undefined;
+
+export interface CtrByFormat {
+  short: { impressions: number; clicks: number; ctr: number | null };
+  long: { impressions: number; clicks: number; ctr: number | null };
+  all: { impressions: number; clicks: number; ctr: number | null };
+  /** Impressions non attribuables à un format (vidéo hors échantillon connu).
+   *  Jamais rangées d'office dans un format : ce serait inventer (§0). */
+  unknownImpressions: number;
+}
+
+/**
+ * Ventile le CTR par format. Chaque vidéo est classée via `formatOf` (durée
+ * réelle connue de l'app) ; le CTR de chaque groupe est pondéré par les
+ * impressions — jamais une moyenne de taux, qui serait fausse.
+ */
+export function splitCtrByFormat(
+  byVideo: ReachByVideo,
+  formatOf: FormatResolver,
+): CtrByFormat {
+  const shortParts: ReachAgg[] = [];
+  const longParts: ReachAgg[] = [];
+  const allParts: ReachAgg[] = [];
+  let unknownImpressions = 0;
+
+  for (const [videoId, agg] of byVideo) {
+    allParts.push(agg);
+    const f = videoId === UNKNOWN_VIDEO ? undefined : formatOf(videoId);
+    if (f === "short") shortParts.push(agg);
+    else if (f === "long") longParts.push(agg);
+    else unknownImpressions += agg.impressions;
+  }
+
+  return {
+    short: combineCtr(shortParts),
+    long: combineCtr(longParts),
+    all: combineCtr(allParts),
+    unknownImpressions,
+  };
 }

@@ -305,13 +305,39 @@ export function buildDemoTrends(): TrendsResult {
 // ───────────────────────── Audit / CTR / Miniature (démo) ─────────────────────────
 
 export function buildDemoCtr(): CtrReport {
+  const rep = (v: number, imp: string) => ({
+    status: "real" as const,
+    value: v,
+    unit: "%",
+    source: `Reporting API (démo, ${imp} impressions)`,
+  });
+  const ana = (v: number, unit: string) => ({
+    status: "real" as const,
+    value: v,
+    unit,
+    source: "Analytics (démo)",
+  });
   return {
     demo: true,
     status: "ok",
-    ctr: { status: "real", value: 0.061, unit: "%", source: "Reporting API (démo)" },
+    ctr: rep(0.061, "1,2 M"),
     retention: { status: "real", value: 0.41, unit: "%", source: "Analytics (démo)" },
-    watchTimeMin: { status: "real", value: 128400, unit: "min", source: "Analytics (démo)" },
-    views28: { status: "real", value: 540000, unit: "vues", source: "Analytics (démo)" },
+    watchTimeMin: ana(128400, "min"),
+    views28: ana(540000, "vues"),
+    // Ventilation par format : les Shorts ont mécaniquement un CTR et une
+    // rétention très différents des vidéos longues — d'où la séparation.
+    shorts: {
+      ctr: rep(0.043, "840 k"),
+      retention: ana(0.62, "%"),
+      watchTimeMin: ana(41200, "min"),
+      views28: ana(390000, "vues"),
+    },
+    longs: {
+      ctr: rep(0.089, "360 k"),
+      retention: ana(0.33, "%"),
+      watchTimeMin: ana(87200, "min"),
+      views28: ana(150000, "vues"),
+    },
   };
 }
 
