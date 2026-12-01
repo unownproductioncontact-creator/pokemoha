@@ -103,6 +103,18 @@ async function fetchByFormat(
     if (kind === "SHORTS") out.short = readRow(j.columnHeaders, row);
     else if (kind === "VIDEO_ON_DEMAND") out.long = readRow(j.columnHeaders, row);
   }
+  // Ni Shorts ni longues reconnus : l'API a répondu mais pas comme attendu.
+  // On lève avec CE QU'ON A VU, pour ne pas retomber dans l'échec muet.
+  if (!out.short && !out.long) {
+    const heads = (j.columnHeaders ?? []).map((h) => h.name ?? "?").join(",");
+    const vals = (j.rows ?? [])
+      .slice(0, 6)
+      .map((r) => (typeIdx >= 0 ? String(r[typeIdx]) : "?"))
+      .join("|");
+    throw new Error(
+      `creatorContentType non exploitable — ${(j.rows ?? []).length} ligne(s), en-tetes [${heads}], valeurs [${vals}]`,
+    );
+  }
   return out;
 }
 
@@ -219,9 +231,13 @@ export async function getCtrReport(
 
     // Analytics (global + par format) et Reporting en parallèle.
     // getRealCtr ne lève jamais → un échec CTR ne casse pas la rétention.
+    let perFormatError: string | undefined;
     const [global, perFormat, ctrOutcome] = await Promise.all([
       fetchGlobal(at),
-      fetchByFormat(at).catch(() => ({}) as Partial<Record<VideoFormat, AnalyticsRow>>),
+      fetchByFormat(at).catch((e) => {
+        perFormatError = e instanceof Error ? e.message : String(e);
+        return {} as Partial<Record<VideoFormat, AnalyticsRow>>;
+      }),
       getRealCtr(at, tok.channelId, formatOf),
     ]);
 
@@ -250,6 +266,7 @@ export async function getCtrReport(
       shorts: block(ctrMetric(bf?.short, days), perFormat.short),
       longs: block(ctrMetric(bf?.long, days), perFormat.long),
       unattributedNote,
+      perFormatError,
     };
   } catch (e) {
     return {

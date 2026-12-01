@@ -263,6 +263,9 @@ export interface CtrReport {
   longs?: CtrFormatBlock;
   /** Part d'impressions non attribuable à un format (vidéos hors échantillon). */
   unattributedNote?: string;
+  /** Pourquoi la ventilation Analytics par format est absente, le cas échéant.
+   *  Un échec ici ne doit JAMAIS rester silencieux (§0 : dire ce qu'on ne sait pas). */
+  perFormatError?: string;
 }
 
 export interface AuditResult {
