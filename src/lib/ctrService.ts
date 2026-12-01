@@ -15,6 +15,11 @@ import { analyzeMyChannel } from "./channelService";
 import { getRealCtr, type CtrOutcome } from "./reportingService";
 import type { FormatResolver } from "./reportingCore";
 import type { CtrReport, CtrFormatBlock, LabeledMetric, VideoFormat } from "./types";
+import {
+  normalizeContentType,
+  CONTENT_TYPE_SHORTS,
+  CONTENT_TYPE_VOD,
+} from "./contentType";
 
 const DAY = 86_400_000;
 const WINDOW_DAYS = 28;
@@ -97,11 +102,11 @@ async function fetchByFormat(
   );
   const out: Partial<Record<VideoFormat, AnalyticsRow>> = {};
   for (const row of j.rows ?? []) {
-    const kind = typeIdx >= 0 ? String(row[typeIdx]) : "";
-    // Seuls SHORTS et VIDEO_ON_DEMAND sont mappés : LIVE_STREAM / STORY ne sont
-    // ni des Shorts ni des vidéos longues classiques → jamais fondus d'office.
-    if (kind === "SHORTS") out.short = readRow(j.columnHeaders, row);
-    else if (kind === "VIDEO_ON_DEMAND") out.long = readRow(j.columnHeaders, row);
+    const kind = normalizeContentType(typeIdx >= 0 ? String(row[typeIdx]) : "");
+    // Seuls Shorts et vidéo à la demande sont mappés : liveStream / story ne
+    // sont ni des Shorts ni des vidéos longues → jamais fondus d'office.
+    if (kind === CONTENT_TYPE_SHORTS) out.short = readRow(j.columnHeaders, row);
+    else if (kind === CONTENT_TYPE_VOD) out.long = readRow(j.columnHeaders, row);
   }
   // Ni Shorts ni longues reconnus : l'API a répondu mais pas comme attendu.
   // On lève avec CE QU'ON A VU, pour ne pas retomber dans l'échec muet.
