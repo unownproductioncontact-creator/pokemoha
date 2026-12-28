@@ -264,6 +264,8 @@ export async function listVideoStats(opts: ListOptions = {}): Promise<VideoList>
   const sinceMs = Date.now() - days * 86_400_000;
 
   const uploads = (await getRecentUploads(acc.token.channelId, 200, acc.at)).filter((v) => {
+    // Privée et jamais vue = programmée ou brouillon : rien à mesurer.
+    if (v.privacyStatus === "private" && v.views === 0) return false;
     const t = Date.parse(v.publishedAt);
     return Number.isFinite(t) && t >= sinceMs;
   });

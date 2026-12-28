@@ -303,10 +303,11 @@ export async function getRecentUploads(
   max: number,
   accessToken: string,
 ): Promise<YtVideo[]> {
-  return withCache(`uploads:v1:${channelId}:${max}`, 10 * 60_000, async () => {
+  return withCache(`uploads:v2:${channelId}:${max}`, 10 * 60_000, async () => {
     // La liste des mises en ligne d'une chaîne UC… est toujours UU….
     const ids = await getUploadVideoIds(`UU${channelId.slice(2)}`, max, accessToken);
-    return getVideosByIds(ids, accessToken);
+    // YouTube peut rendre deux fois la même vidéo d'une page à l'autre.
+    return getVideosByIds([...new Set(ids)], accessToken);
   });
 }
 
