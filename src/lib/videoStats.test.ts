@@ -46,7 +46,10 @@ test("curveMoves : trouve la chute et le passage revu, ignore une courbe plate",
   assert.equal(replays.length, 1);
   assert.ok(replays[0].fromSecond >= 660 && replays[0].toSecond <= 730);
   assert.equal(drops[0].value, 25); // 0,8 → 0,6 = 25 % de l'audience présente
-  assert.ok(drops[0].fromSecond < 400 && drops[0].toSecond >= 400);
+  // 1er point bas = tranche 40 (390 → 400 s) : ils sont partis AVANT son début.
+  assert.deepEqual([drops[0].fromSecond, drops[0].toSecond], [360, 390]);
+  // Un départ dans la toute première tranche se date à partir de 0:00.
+  assert.equal(curveMoves(line((n) => (n === 1 ? 0.75 : 0.45)), 6000).drops[0].from, "0:00");
   assert.deepEqual(curveMoves(line(() => 0.4), 1000), { drops: [], replays: [] });
 });
 

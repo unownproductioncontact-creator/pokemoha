@@ -90,7 +90,7 @@ function Detail({ video, demo }: { video: VideoStats; demo: boolean }) {
           <>
             <RetentionChart points={data.points} durationSec={data.durationSec} />
             <p className="mt-1 text-xs text-muted">
-              {`Chaque point couvre ${data.resolutionSec.toFixed(1).replace(".", ",")}\u00a0s de vidéo. Au-dessus de 100\u00a0%, le passage est revu.`}
+              {`Chaque point couvre ${data.resolutionSec.toFixed(1).replace(".", ",")}\u00a0s de vidéo et compte tous ceux qui en ont vu un bout. Au-dessus de 100\u00a0%, le passage est revu.`}
             </p>
             <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2 2xl:grid-cols-3">
               <div>

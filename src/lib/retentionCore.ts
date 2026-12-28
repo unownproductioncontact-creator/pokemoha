@@ -139,9 +139,14 @@ export function curveMoves(
     if (loss >= 0.03) down.push({ i, value: loss });
     if (b - a >= 0.01 && -loss >= 0.03) up.push({ i, value: b - a });
   }
-  const toMove = (c: { i: number; value: number }): CurveMove => {
-    const s0 = points[c.i].ratio * durationSec;
-    const s1 = points[c.i + SPAN].ratio * durationSec;
+  // Un point compte tous ceux qui ont vu AU MOINS UN BOUT de sa tranche : celui qui
+  // part pendant la tranche i y est encore compté et ne manque qu'à la suivante. Un
+  // départ se date donc par les DÉBUTS de tranche, un passage revu par les fins.
+  const startOf = (i: number) => (i > 0 ? points[i - 1].ratio : 0) * durationSec;
+  const endOf = (i: number) => points[i].ratio * durationSec;
+  const toMove = (at: (i: number) => number) => (c: { i: number; value: number }): CurveMove => {
+    const s0 = at(c.i);
+    const s1 = at(c.i + SPAN);
     return {
       from: formatTimestamp(s0),
       to: formatTimestamp(s1),
@@ -151,7 +156,7 @@ export function curveMoves(
     };
   };
   return {
-    drops: pickSeparated(down, max).map(toMove),
-    replays: pickSeparated(up, max).map(toMove),
+    drops: pickSeparated(down, max).map(toMove(startOf)),
+    replays: pickSeparated(up, max).map(toMove(endOf)),
   };
 }

@@ -84,7 +84,7 @@ function retentionView(r: RetentionReport, full: boolean) {
     ...(full
       ? {
           curve: r.points.map((p) => [round(p.ratio * r.durationSec), round(p.watch * 100), round(p.relative, 2)]),
-          curve_columns: ["seconde", "% encore présents", "position face aux vidéos de même durée (0 à 1)"],
+          curve_columns: ["fin de la tranche (s)", "% ayant vu au moins un bout de la tranche", "position face aux vidéos de même durée (0 à 1)"],
         }
       : {}),
   };
@@ -176,7 +176,7 @@ export function buildMcpServer(): McpServer {
     {
       title: "Courbe de rétention",
       description:
-        "Rétention de 1 à 5 vidéos : part des spectateurs encore présents à des moments clés, plus gros départs (à quel moment et combien) et passages revus. La courbe a 100 points : resolution_s est la durée d'une tranche, rien de plus fin n'est lisible. measured_at = instant réellement mesuré : le vérifier avant de comparer le début de deux vidéos de durées différentes.",
+        "Rétention de 1 à 5 vidéos : part des spectateurs encore présents à des moments clés, plus gros départs (à quel moment et combien) et passages revus. La courbe a 100 points : resolution_s est la durée d'une tranche, rien de plus fin n'est lisible. Chaque point compte tous ceux qui ont vu au moins un bout de la tranche qui se termine à measured_at : quelqu'un parti pendant cette tranche y est encore compté. Sur une vidéo de plus d'une heure, le premier point est donc surestimé et on ne peut PAS dire si les gens partent à 0:10 ou à 0:50. measured_at = instant réellement mesuré : le vérifier avant de comparer le début de deux vidéos de durées différentes.",
       inputSchema: {
         videos: z.array(video).min(1).max(5),
         viewers: z.enum(["all", "subscribers", "non_subscribers"]).default("all").describe("Tous, abonnés seulement ou non-abonnés seulement"),
