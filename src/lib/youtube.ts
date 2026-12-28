@@ -115,6 +115,7 @@ function mapVideo(item: Json): YtVideo {
     format: classifyFormat(durationSec),
     madeForKids:
       item.status?.madeForKids ?? item.status?.selfDeclaredMadeForKids,
+    privacyStatus: item.status?.privacyStatus,
   };
 }
 
@@ -291,6 +292,22 @@ export async function getChannelsSubsMap(
       map.set(it.id, numOrUndef(it.statistics?.subscriberCount));
   }
   return map;
+}
+
+/**
+ * N dernières mises en ligne de MA chaîne, fraîches (cache 10 min, contre 12 h
+ * pour getChannelWithVideos) : une vidéo sortie ce matin doit apparaître.
+ */
+export async function getRecentUploads(
+  channelId: string,
+  max: number,
+  accessToken: string,
+): Promise<YtVideo[]> {
+  return withCache(`uploads:v1:${channelId}:${max}`, 10 * 60_000, async () => {
+    // La liste des mises en ligne d'une chaîne UC… est toujours UU….
+    const ids = await getUploadVideoIds(`UU${channelId.slice(2)}`, max, accessToken);
+    return getVideosByIds(ids, accessToken);
+  });
 }
 
 /** Résout une chaîne + ses N dernières vidéos. Caché (TTL chaîne 12 h). */

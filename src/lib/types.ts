@@ -50,6 +50,8 @@ export interface YtVideo {
   format: VideoFormat;
   /** status.madeForKids de l'API (exclusion YouTube Kids, §4). */
   madeForKids?: boolean;
+  /** public / unlisted / private (visible seulement pour sa propre chaîne). */
+  privacyStatus?: string;
 }
 
 export interface ChannelSnapshot {

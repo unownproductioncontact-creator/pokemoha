@@ -12,15 +12,17 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/*.test.ts"
+    "test": "node --test src/lib/*.test.ts src/lib/mcp/*.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.106.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@neondatabase/serverless": "^1.1.0",
     "jpeg-js": "^0.4.4",
     "next": "16.2.9",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

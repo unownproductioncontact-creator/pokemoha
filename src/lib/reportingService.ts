@@ -165,6 +165,26 @@ async function computeRaw(at: string): Promise<RawOutcome> {
   return { status: "real", entries: [...merged.entries()], days: picked.length };
 }
 
+/** Impressions et clics de miniature, vidéo par vidéo (mêmes données et même
+ *  cache que le CTR global). null = pas encore de rapport exploitable. */
+export async function getReachByVideo(
+  accessToken: string,
+  channelId: string,
+): Promise<{ byVideo: ReachByVideo; days: number } | null> {
+  try {
+    const raw = await withCache<RawOutcome>(
+      `ctr-reach-raw:${channelId}`,
+      CACHE_TTL_MS,
+      () => computeRaw(accessToken),
+    );
+    return raw.status === "real"
+      ? { byVideo: new Map(raw.entries), days: raw.days }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * CTR réel ventilé par format. Les données BRUTES par vidéo sont cachées 30 min
  * par chaîne ; le classement Shorts/longues est appliqué APRÈS le cache, pour

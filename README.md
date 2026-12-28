@@ -75,11 +75,19 @@ npm run lint       # eslint (react-hooks/purity = bloquant)
 
 **Analyse** : Dashboard · Alertes · Outliers · Outliers YouTube · Outliers du
 monde · Tendances · Recherche.
-**Optimiser** : Audit de chaîne · CTR · Hooks · Miniatures · Optimiser mes vidéos.
+**Optimiser** : Audit de chaîne · CTR · Rétention (courbe vidéo par vidéo) · Hooks · Miniatures · Optimiser mes vidéos.
 **Créer** : Concurrents · Outliers concurrents · Idées Virales Shorts · Idées du
 jour · Idées · Top 100 · Analyser une idée · Générateur de titres · Titres &
 miniatures.
 **Système** : Historique · Diagnostic · Paramètres.
+
+## Connecteur Claude (MCP)
+
+`https://<ton-app>/api/mcp` : statistiques YouTube en **lecture seule** depuis une
+conversation Claude. Outils : `get_channel_stats`, `list_videos`, `get_video`,
+`get_retention`. Connexion OAuth 2.1 (PKCE) validée sur `/oauth/authorize`, protégée
+par `DASHBOARD_PASSWORD` ; accès listés et coupés dans Paramètres.
+Code : `src/lib/mcp/` et `src/lib/videoStatsService.ts`.
 
 ## Architecture
 

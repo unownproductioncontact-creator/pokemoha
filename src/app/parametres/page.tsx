@@ -5,6 +5,7 @@ import { useDiagnostic } from "@/components/dataHooks";
 import { PageHeader, Card, Badge } from "@/components/ui";
 import { LoadingBlock } from "@/components/StateBlock";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ClaudeAccessCard } from "@/components/ClaudeAccessCard";
 import { NICHES } from "@/config/niches";
 import { COMPETITORS } from "@/config/competitors";
 
@@ -131,6 +132,8 @@ export default function ParametresPage() {
             </p>
           )}
         </Card>
+
+        <ClaudeAccessCard />
 
         <Card className="p-4 sm:col-span-2">
           <h2 className="mb-1 font-semibold">Système</h2>

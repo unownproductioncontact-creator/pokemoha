@@ -37,7 +37,8 @@ export const SEGMENT_GROUPS: SegmentGroup[] = [
     title: "Ma chaîne",
     segments: [
       { href: "/audit", label: "Audit" },
-      { href: "/ctr", label: "CTR & rétention" },
+      { href: "/ctr", label: "CTR & moyennes" },
+      { href: "/retention", label: "Rétention" },
       { href: "/hooks", label: "Hooks" },
     ],
   },

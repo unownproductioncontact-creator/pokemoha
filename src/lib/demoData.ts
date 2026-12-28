@@ -10,6 +10,8 @@ import { analyzeAudit } from "./auditCore";
 import { analyzeThumbnail } from "./thumbnailCore";
 import { rankIdeas, pickDaily, type IdeaSignal } from "./ideaRanking";
 import { buildAlerts } from "./alertsCore";
+import { checkpoints, curveMoves, type CurvePoint } from "./retentionCore";
+import type { RetentionReport, VideoList, VideoStats, Viewers } from "./videoStatsService";
 import type {
   AlertsResult,
   ChannelAnalysis,
@@ -494,5 +496,70 @@ export function buildDemoTitlePatterns(): TitlePatternsResult {
         original: "Personne ne fait ça avec les displays scellés",
       },
     ],
+  };
+}
+
+// ───────────────────────── Rétention vidéo par vidéo ─────────────────────────
+
+const DEMO_VIDEOS: [title: string, short: boolean, durationSec: number, views: number, age: number][] = [
+  ["Démo : visite d'une collection", false, 3120, 12400, 9],
+  ["Démo : sortie en magasin", false, 1080, 8100, 21],
+  ["Démo : la carte cachée", true, 32, 15200, 4],
+  ["Démo : j'ouvre un booster", true, 27, 6100, 8],
+];
+
+export function buildDemoVideoList(format: "short" | "long" | "live" | undefined): VideoList {
+  const now = Date.now();
+  return {
+    channel: "@demo",
+    dataUntil: new Date(now - 3 * DAY).toISOString().slice(0, 10),
+    ctrDays: 28,
+    videos: DEMO_VIDEOS.map(([title, short, durationSec, views, age], i): VideoStats => ({
+      id: `demo-video-${i}`,
+      title,
+      url: "https://www.youtube.com/",
+      format: short ? "short" : "long",
+      publishedAt: new Date(now - age * DAY).toISOString(),
+      durationSec,
+      privacy: "public",
+      viewsNow: views,
+      views: Math.round(views * 0.95),
+      engagedViews: Math.round(views * (short ? 0.7 : 0.95)),
+      watchHours: Math.round((views * durationSec * (short ? 0.9 : 0.3)) / 3600),
+      avgViewSec: Math.round(durationSec * (short ? 0.9 : 0.3)),
+      avgViewPct: short ? 90.4 : 30.2,
+      likes: 320,
+      comments: 41,
+      shares: 12,
+      subscribersGained: 18,
+      subscribersLost: 2,
+      ctrPct: 6.1,
+      impressions: views * 9,
+    })).filter((v) => !format || v.format === format),
+  };
+}
+
+export function buildDemoRetention(id: string, viewers: Viewers): RetentionReport {
+  const i = Math.max(0, Number(id.replace("demo-video-", "")) || 0) % DEMO_VIDEOS.length;
+  const [title, short, durationSec] = DEMO_VIDEOS[i];
+  const k = viewers === "subscribers" ? 1.12 : viewers === "non_subscribers" ? 0.88 : 1;
+  const points: CurvePoint[] = Array.from({ length: 100 }, (_, j) => {
+    const r = (j + 1) / 100;
+    const base = short ? 1.15 - 0.55 * r : 0.28 + 0.72 * Math.exp(-r * 9) - 0.12 * r;
+    const bump = 0.08 * Math.exp(-((r - 0.62) ** 2) / 0.0008);
+    const drop = r > 0.35 ? -0.06 : 0;
+    return { ratio: r, watch: Math.max(0.02, (base + bump + drop) * k), relative: 0.55 };
+  });
+  return {
+    channel: "@demo",
+    id,
+    title,
+    format: short ? "short" : "long",
+    durationSec,
+    viewers,
+    resolutionSec: durationSec / 100,
+    checkpoints: checkpoints(points, durationSec, short),
+    ...curveMoves(points, durationSec),
+    points,
   };
 }

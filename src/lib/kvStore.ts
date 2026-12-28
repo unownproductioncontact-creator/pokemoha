@@ -195,6 +195,40 @@ export async function kvSet(key: string, value: string): Promise<boolean> {
   }
 }
 
+/**
+ * Remplace la valeur SEULEMENT si elle est encore égale à `expected` (atomique
+ * en Postgres, même entre plusieurs instances serverless). false = quelqu'un
+ * d'autre l'a changée entre-temps. Une panne lève, elle ne renvoie pas false.
+ */
+export async function kvCompareAndSwap(
+  key: string,
+  expected: string,
+  next: string,
+): Promise<boolean> {
+  if (pgConfigured()) {
+    try {
+      await ensureTable();
+      const rows = (await withTimeout(
+        sql()`
+          UPDATE kv_state SET value = ${next}
+          WHERE key = ${key} AND value = ${expected}
+          RETURNING key
+        `,
+        'kvCompareAndSwap',
+      )) as { key: string }[];
+      return rows.length === 1;
+    } catch (e) {
+      console.error('[kvStore] kvCompareAndSwap pg:', e instanceof Error ? e.message : e);
+      throw new KvUnavailableError('kvCompareAndSwap', e);
+    }
+  }
+  return withKeyLock(`cas:${key}`, async () => {
+    if ((await kvGet(key)) !== expected) return false;
+    if (!(await kvSet(key, next))) throw new KvUnavailableError('kvCompareAndSwap');
+    return true;
+  });
+}
+
 export async function kvDelete(key: string): Promise<void> {
   if (pgConfigured()) {
     try {
@@ -213,9 +247,12 @@ export async function kvDelete(key: string): Promise<void> {
 }
 
 /** Toutes les entrées dont la clé commence par `prefix` (Historique). Fail-safe
- *  (liste vide sur panne) : lecture d'affichage, jamais destructrice. */
+ *  (liste vide sur panne) : lecture d'affichage, jamais destructrice. Avec
+ *  `strict`, une panne lève : obligatoire si l'appelant supprime ou autorise
+ *  quelque chose d'après la liste. */
 export async function kvEntries(
   prefix = '',
+  opts: { strict?: boolean } = {},
 ): Promise<{ key: string; value: string }[]> {
   if (pgConfigured()) {
     try {
@@ -227,6 +264,7 @@ export async function kvEntries(
       return rows;
     } catch (e) {
       console.error('[kvStore] kvEntries pg:', e instanceof Error ? e.message : e);
+      if (opts.strict) throw new KvUnavailableError('kvEntries', e);
       return [];
     }
   }
