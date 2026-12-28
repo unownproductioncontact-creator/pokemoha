@@ -74,7 +74,11 @@ function retentionView(r: RetentionReport, full: boolean) {
     duration: formatTimestamp(r.durationSec),
     viewers: r.viewers,
     resolution_s: r.resolutionSec,
-    checkpoints: r.checkpoints.map((c) => ({ at: c.label, still_watching_pct: c.watchPct })),
+    checkpoints: r.checkpoints.map((c) => ({
+      at: c.label,
+      measured_at: c.measuredAtSec === null ? null : formatTimestamp(c.measuredAtSec),
+      still_watching_pct: c.watchPct,
+    })),
     biggest_drops: r.drops.map((m) => ({ from: m.from, to: m.to, lost_pct_of_present: m.value })),
     replayed_parts: r.replays.map((m) => ({ from: m.from, to: m.to, gained_points: m.value })),
     ...(full
@@ -172,7 +176,7 @@ export function buildMcpServer(): McpServer {
     {
       title: "Courbe de rétention",
       description:
-        "Rétention de 1 à 5 vidéos : part des spectateurs encore présents à des moments clés, plus gros départs (à quel moment et combien) et passages revus. La courbe a 100 points : resolution_s est la durée d'une tranche, rien de plus fin n'est lisible.",
+        "Rétention de 1 à 5 vidéos : part des spectateurs encore présents à des moments clés, plus gros départs (à quel moment et combien) et passages revus. La courbe a 100 points : resolution_s est la durée d'une tranche, rien de plus fin n'est lisible. measured_at = instant réellement mesuré : le vérifier avant de comparer le début de deux vidéos de durées différentes.",
       inputSchema: {
         videos: z.array(video).min(1).max(5),
         viewers: z.enum(["all", "subscribers", "non_subscribers"]).default("all").describe("Tous, abonnés seulement ou non-abonnés seulement"),

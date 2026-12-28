@@ -18,6 +18,8 @@ export interface CurvePoint {
 }
 
 export interface Checkpoint {
+  /** Instant réellement mesuré par YouTube (le point le plus proche). */
+  measuredAtSec: number | null;
   label: string;
   second: number;
   watchPct: number | null;
@@ -55,22 +57,21 @@ export function formatTimestamp(sec: number): string {
 
 const pct = (x: number) => Math.round(x * 1000) / 10;
 
-/** Part présente à la seconde donnée. null si la courbe est trop grossière. */
-export function watchAtSecond(
+/**
+ * Point de la courbe le PLUS PROCHE de l'instant demandé. null s'il en est trop
+ * loin (plus de 15 % et plus d'une demi-seconde) : sur une vidéo de 2 h un point
+ * couvre plus d'une minute, et le début de courbe chute trop vite pour prendre un
+ * voisin sans le dire.
+ */
+export function pointNear(
   points: CurvePoint[],
   durationSec: number,
   second: number,
-): number | null {
+): CurvePoint | null {
   if (points.length === 0 || durationSec <= 0 || second > durationSec) return null;
-  // Première tranche plus longue que l'instant demandé : illisible.
-  if (points[0].ratio * durationSec > second) return null;
-  const target = second / durationSec;
-  let best: CurvePoint | null = null;
-  for (const p of points) {
-    if (p.ratio <= target + 1e-9) best = p;
-    else break;
-  }
-  return best ? best.watch : null;
+  const gap = (p: CurvePoint) => Math.abs(p.ratio * durationSec - second);
+  const best = points.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+  return gap(best) <= Math.max(0.5, second * 0.15) ? best : null;
 }
 
 const SHORT_MARKS = [1, 3, 5, 10, 15, 30, 60];
@@ -84,14 +85,20 @@ export function checkpoints(
   const out: Checkpoint[] = [];
   for (const s of isShort ? SHORT_MARKS : LONG_MARKS) {
     if (s >= durationSec) break;
-    const w = watchAtSecond(points, durationSec, s);
-    out.push({ label: formatTimestamp(s), second: s, watchPct: w === null ? null : pct(w) });
+    const p = pointNear(points, durationSec, s);
+    out.push({
+      label: formatTimestamp(s),
+      second: s,
+      measuredAtSec: p ? p.ratio * durationSec : null,
+      watchPct: p ? pct(p.watch) : null,
+    });
   }
   for (const q of [0.25, 0.5, 0.75, 1]) {
     const p = points.find((x) => x.ratio >= q - 1e-9);
     out.push({
       label: q === 1 ? "fin" : `${q * 100} % de la vidéo`,
       second: Math.round(q * durationSec),
+      measuredAtSec: p ? p.ratio * durationSec : null,
       watchPct: p ? pct(p.watch) : null,
     });
   }

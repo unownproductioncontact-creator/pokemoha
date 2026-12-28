@@ -100,7 +100,12 @@ function Detail({ video, demo }: { video: VideoStats; demo: boolean }) {
                     .filter((c) => c.watchPct !== null)
                     .map((c) => (
                       <li key={c.label} className="flex justify-between gap-2">
-                        <span className="text-muted">{c.label}</span>
+                        <span className="text-muted">
+                          {c.label}
+                          {c.measuredAtSec !== null && Math.abs(c.measuredAtSec - c.second) >= 5
+                            ? ` (mesuré à ${formatTimestamp(c.measuredAtSec)})`
+                            : ""}
+                        </span>
                         <span className="tabular-nums">{p(c.watchPct)}</span>
                       </li>
                     ))}

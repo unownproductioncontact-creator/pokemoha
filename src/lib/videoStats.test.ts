@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkpoints, curveMoves, formatTimestamp, parseCurve, watchAtSecond, type CurvePoint } from "./retentionCore.ts";
+import { checkpoints, curveMoves, formatTimestamp, parseCurve, pointNear, type CurvePoint } from "./retentionCore.ts";
 import { addDays, ctrScale, dailySeries, pacificDay, parseVideoId, statsFormat, viewsAtAges } from "./videoStatsCore.ts";
 
 const line = (f: (n: number) => number): CurvePoint[] =>
@@ -18,15 +18,20 @@ test("parseCurve : colonnes par nom, dans n'importe quel ordre, tri par position
   assert.deepEqual(parseCurve({}), []);
 });
 
-test("watchAtSecond : illisible (null) quand la tranche est plus longue que l'instant demandé", () => {
+test("pointNear : le point le plus proche, jamais le précédent ; null s'il est trop loin", () => {
   const c = line((n) => 1 - n / 200);
-  // 90 min : une tranche = 54 s → 30 s illisible, 60 s = 1re tranche.
-  assert.equal(watchAtSecond(c, 5400, 30), null);
-  assert.equal(watchAtSecond(c, 5400, 60), 1 - 1 / 200);
-  // Short de 30 s : tranche de 0,3 s → 3 s = tranche 10.
-  assert.equal(watchAtSecond(c, 30, 3), 1 - 10 / 200);
-  assert.equal(watchAtSecond(c, 30, 31), null);
-  assert.equal(watchAtSecond([], 30, 3), null);
+  // 90 min : un point toutes les 54 s → 30 s illisible, 60 s = 1er point.
+  assert.equal(pointNear(c, 5400, 30), null);
+  assert.equal(pointNear(c, 5400, 60)?.ratio, 0.01);
+  // 1 h 49 (cas réel) : 2:00 se lit au 2e point (2:11), pas au 1er (1:05).
+  assert.equal(pointNear(c, 6549, 120)?.ratio, 0.02);
+  // 2 h 13 : 1:20 et 2:40 sont tous deux trop loin de 2:00.
+  assert.equal(pointNear(c, 7979, 120), null);
+  // Short de 30 s : un point toutes les 0,3 s.
+  assert.equal(pointNear(c, 30, 3)?.ratio, 0.1);
+  assert.equal(pointNear(c, 30, 31), null);
+  assert.equal(pointNear([], 30, 3), null);
+  assert.equal(Math.round(checkpoints(c, 6549, false).find((x) => x.label === "2:00")?.measuredAtSec ?? 0), 131);
 });
 
 test("checkpoints : bornés à la durée, avec quarts et fin", () => {
